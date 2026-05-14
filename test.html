@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <title>多功能投資計算工具</title>
+  <!-- 載入 Chart.js 函式庫，供DCA圖表使用 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* --- 核心範本 (投報.html) 的基礎樣式 --- */
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background: #f1f3f5;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #sidebar {
+      width: 220px;
+      background-color: #007bff;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      padding-top: 40px;
+      box-sizing: border-box;
+      z-index: 10;
+    }
+    #sidebar h2 {
+      text-align: center;
+      margin-bottom: 30px;
+      font-weight: normal;
+      font-size: 1.5em;
+    }
+    #sidebar button {
+      background: none;
+      border: none;
+      color: white;
+      padding: 15px 20px;
+      text-align: left;
+      font-size: 16px;
+      cursor: pointer;
+      border-left: 4px solid transparent;
+      transition: background-color 0.3s, border-color 0.3s;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    #sidebar button:hover {
+      background-color: #0056b3;
+    }
+    #sidebar button.active {
+      background-color: #0056b3;
+      border-left: 4px solid #00bcd4;
+      font-weight: bold;
+    }
+    #main-content {
+      flex: 1;
+      background: #f1f3f5;
+      padding: 40px 20px;
+      overflow-y: auto;
+      box-sizing: border-box;
+      width: calc(100% - 220px);
+    }
+    
+    /* 隱藏非作用中的分頁 */
+    #compound, #kelly, #dca {
+      display: none;
+    }
+    #compound.active, #kelly.active, #dca.active {
+      display: block;
+    }
+
+    /* --- 複利與凱利計算器的樣式 (來自投報.html) --- */
+    .invest-tool-card {
+      background: white;
+      padding: 25px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      margin-bottom: 30px;
+      max-width: 700px;
+      margin: 0 auto 30px auto;
+    }
+    .invest-tool-card h2 {
+      margin-top: 0;
+      color: #343a40;
+      border-bottom: 1px solid #ccc;
+      padding-bottom: 10px;
+      background: linear-gradient(to right, #007bff, #00bcd4);
+      color: white;
+      padding: 12px;
+      border-radius: 8px 8px 0 0;
+      margin: -25px -25px 20px -25px;
+    }
+    .invest-tool-card label {
+      font-weight: bold;
+      margin-top: 15px;
+      display: block;
+    }
+    .invest-tool-card input, .invest-tool-card select {
+      width: 100%;
+      padding: 10px;
+      margin-top: 5px;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    .invest-tool-card input:focus, .invest-tool-card select:focus {
+      outline: none;
+      border-color: #007bff;
+      box-shadow: 0 0 0 2px rgba(0,123,255,0.2);
+    }
+    .invest-tool-card button.calc-button {
+      width: 100%;
+      margin-top: 20px;
+      padding: 12px;
+      font-size: 16px;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .invest-tool-card button.calc-button:hover {
+      background-color: #0056b3;
+    }
+    .invest-tool-card .result {
+      margin-top: 20px;
+      padding: 15px;
+      background-color: #e2f0d9;
+      border-left: 5px solid #28a745;
+    }
+    
+    /* --- DCA 計算器的樣式 (來自 style.css, 已進行整合與作用域限定) --- */
+    #dca {
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    #dca .header {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+    #dca .header h1 {
+      font-size: 2.5rem;
+      margin-bottom: 8px;
+    }
+    #dca .header p {
+      font-size: 1.1rem;
+      color: #718096;
+      max-width: 600px;
+      margin: auto;
+    }
+    #dca .container {
+      display: flex;
+      gap: 32px;
+      align-items: flex-start;
+    }
+    #dca .settings {
+      flex: 0 0 320px;
+    }
+    #dca .results {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    #dca .panel {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
+      border: 1px solid #e2e8f0;
+    }
+    #dca .panel h2 {
+      font-size: 1.25rem;
+      margin-bottom: 4px;
+    }
+    #dca .panel .subtitle {
+      color: #718096;
+      margin-bottom: 24px;
+    }
+    #dca .row { margin-bottom: 20px; }
+    #dca label {
+      font-size: 0.9rem;
+      font-weight: 500;
+      display: block;
+      margin-bottom: 8px;
+    }
+    #dca input[type="number"], #dca input[type="date"] {
+      font-size: 1rem;
+      padding: 10px 14px;
+      width: 100%;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background-color: #f7fafc;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    #dca input[type="number"]:focus, #dca input[type="date"]:focus {
+      outline: none;
+      border-color: #00b8d4;
+      box-shadow: 0 0 0 2px rgba(0, 184, 212, 0.2);
+    }
+    #dca .date-group { display: flex; gap: 16px; }
+    #dca .coin-selector {
+      display: flex;
+      width: 100%;
+      background-color: #edf2f7;
+      border-radius: 10px;
+      padding: 4px;
+    }
+    #dca .coin-selector input[type="radio"] { display: none; }
+    #dca .coin-selector label {
+      flex: 1;
+      text-align: center;
+      padding: 10px;
+      margin: 0;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.2s, color 0.2s;
+      font-weight: 600;
+      color: #718096;
+    }
+    #dca .coin-selector input[type="radio"]:checked + label {
+      background-color: #ffffff;
+      color: #1a202c;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    #dca .freq-group { display: flex; justify-content: space-between; }
+    #dca .freq-group label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    #dca button#calcBtn {
+      width: 100%;
+      padding: 14px;
+      background: #00b8d4;
+      color: #fff;
+      font-size: 1.1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-top: 10px;
+      transition: background-color 0.2s;
+    }
+    #dca button#calcBtn:hover { background: #00a8c1; }
+    #dca button#calcBtn:disabled { background: #9ca3af; cursor: wait; }
+    #dca .error { color: #e53e3e; font-size: 0.9rem; margin-top: 12px; min-height: 1.2em; }
+    #dca .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+    #dca .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 20px;
+      border: 1px solid #e2e8f0;
+    }
+    #dca .card span { font-size: 0.9rem; color: #718096; }
+    #dca .card h3 { font-size: 1.75rem; margin-top: 4px; }
+    #dca .profit { color: #38a169; }
+    #dca .loss { color: #e53e3e; }
+    #dca .chart-area { padding: 28px; }
+    #dca #chart { max-height: 350px; }
+
+    /* RWD 響應式設計 */
+    @media (max-width: 960px) {
+      #dca .container { flex-direction: column; }
+      #dca .settings { flex: 1; width: 100%; }
+      #dca .cards { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 600px) {
+      body { padding: 20px 10px; }
+      #dca .cards { grid-template-columns: 1fr; gap: 16px; }
+      #dca .header h1 { font-size: 2rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="sidebar">
+    <h2>功能選單</h2>
+    <button id="btnCompound" class="active" onclick="switchTab('compound')">📈 複利報酬計算器</button>
+    <button id="btnKelly" onclick="switchTab('kelly')">🎯 凱利公式計算器</button>
+    <!-- 新增：DCA 計算器按鈕 -->
+    <button id="btnDca" onclick="switchTab('dca')">💰 DCA 計算器</button>
+  </div>
+
+  <div id="main-content">
+    
+    <!-- 功能一：複利報酬計算器 -->
+    <div id="compound" class="active">
+      <div class="invest-tool-card">
+        <h2>📈 複利報酬計算器</h2>
+        <label>本金（元）</label>
+        <input type="number" id="principal" placeholder="例如：100000">
+        <label>年化報酬率（%）</label>
+        <input type="number" id="rate" placeholder="例如：10">
+        <label>複利頻率</label>
+        <select id="frequency">
+          <option value="8760">每小時（8760次/年）</option>
+          <option value="365">每天（365次/年）</option>
+          <option value="52">每週（52次/年）</option>
+          <option value="12">每月（12次/年）</option>
+          <option value="1">每年（1次/年）</option>
+        </select>
+        <label>投資時長（年）</label>
+        <input type="number" id="years" placeholder="例如：5">
+        <button class="calc-button" onclick="calculate()">計算複利結果</button>
+        <div class="result" id="result" style="display:none"></div>
+      </div>
+    </div>
+
+    <!-- 功能二：凱利公式計算器 -->
+    <div id="kelly">
+      <div class="invest-tool-card">
+        <h2>🎯 凱利公式計算器</h2>
+        <label>本金（元）</label>
+        <input type="number" id="kellyCapital" placeholder="例如：100000">
+        <label>勝率（%）</label>
+        <input type="number" id="kellyWinrate" placeholder="例如：60">
+        <label>損益比（R）</label>
+        <input type="number" id="kellyRR" placeholder="例如：2">
+        <button class="calc-button" onclick="calculateKelly()">計算凱利值</button>
+        <div class="result" id="kellyResult" style="display:none"></div>
+      </div>
+    </div>
+    
+    <!-- 新增功能三：DCA 計算器 (HTML來自 index.html) -->
+    <div id="dca">
+        <div class="header">
+          <h1>DCA計算器</h1>
+          <p>模擬您對比特幣和以太坊的平均成本法 (DCA) 投資表現。了解持續投資如何隨著時間增長您的投資組合。</p>
+        </div>
+        <div class="container">
+          <div class="panel settings">
+            <h2>投資設定</h2>
+            <p class="subtitle">配置您的平均成本法參數。</p>
+            <div class="row">
+              <label>加密貨幣</label>
+              <div class="coin-selector">
+                <input type="radio" id="btc" name="coin" value="BTCUSDT" checked>
+                <label for="btc">₿ 比特幣</label>
+                <input type="radio" id="eth" name="coin" value="ETHUSDT">
+                <label for="eth">⧫ 以太坊</label>
+              </div>
+            </div>
+            <div class="row">
+              <label for="amount">每次投資金額 (USD)</label>
+              <input type="number" id="amount" min="1" value="100">
+            </div>
+            <div class="row">
+              <label>投資頻率</label>
+              <div class="freq-group">
+                <label><input type="radio" name="freq" value="daily">每日</label>
+                <label><input type="radio" name="freq" value="weekly" checked>每週</label>
+                <label><input type="radio" name="freq" value="biweekly">每兩週</label>
+                <label><input type="radio" name="freq" value="monthly">每月</label>
+              </div>
+            </div>
+            <div class="date-group">
+              <div class="row">
+                <label for="start">開始日期</label>
+                <input type="date" id="start">
+              </div>
+              <div class="row">
+                <label for="end">結束日期</label>
+                <input type="date" id="end">
+              </div>
+            </div>
+            <button id="calcBtn">計算表現</button>
+            <div id="errMsg" class="error"></div>
+          </div>
+          <div class="results">
+            <div class="cards">
+              <div class="card"><span>總投入金額</span><h3 id="totalInvested">$0</h3></div>
+              <div class="card"><span>投資組合價值</span><h3 id="portfolioValue">$0</h3></div>
+              <div class="card"><span>利潤／虧損</span><h3 id="profit" class="profit">$0</h3></div>
+              <div class="card"><span>報酬率</span><h3 id="performance">0%</h3></div>
+            </div>
+            <div class="panel chart-area">
+              <h2>投資組合增長</h2>
+              <p class="subtitle">視覺化您的長期投資過程。</p>
+              <canvas id="chart"></canvas>
+            </div>
+          </div>
+        </div>
+    </div>
+    
+  </div>
+
+  <script>
+    // --- 核心範本的JS (來自 投報.html) ---
+    function switchTab(tabId) {
+      // 更新：加入 'dca' 到 tabs 陣列中
+      const tabs = ['compound', 'kelly', 'dca'];
+      tabs.forEach(id => {
+        const elem = document.getElementById(id);
+        // 更新：按鈕ID命名規則，如 btnCompound, btnKelly, btnDca
+        const btn = document.getElementById('btn' + id.charAt(0).toUpperCase() + id.slice(1));
+        if (id === tabId) {
+          elem.classList.add('active');
+          btn.classList.add('active');
+        } else {
+          elem.classList.remove('active');
+          btn.classList.remove('active');
+        }
+      });
+    }
+
+    function calculate() {
+      const principal = parseFloat(document.getElementById('principal').value);
+      const rate = parseFloat(document.getElementById('rate').value) / 100;
+      const freq = parseInt(document.getElementById('frequency').value);
+      const years = parseFloat(document.getElementById('years').value);
+      if (isNaN(principal) || isNaN(rate) || isNaN(freq) || isNaN(years) || principal <= 0 || years <= 0) {
+        alert("請輸入正確的數值！");
+        return;
+      }
+      const final = principal * Math.pow(1 + (rate / freq), freq * years);
+      const gain = final - principal;
+      const roi = (gain / principal) * 100;
+      const cagr = Math.pow(final / principal, 1 / years) - 1;
+      const monthlyRate = Math.pow(1 + cagr, 1 / 12) - 1;
+      const resultHTML = `
+        💰 最終金額：<b>${final.toFixed(2)} 元</b><br>
+        💸 獲利金額：<b>${gain.toFixed(2)} 元</b><br>
+        📈 總報酬率：<b>${roi.toFixed(2)}%</b><br>
+        📆 預估月報酬率：<b>${(monthlyRate * 100).toFixed(2)}%</b>
+      `;
+      const resultBox = document.getElementById("result");
+      resultBox.innerHTML = resultHTML;
+      resultBox.style.display = "block";
+    }
+
+    function kelly(w, r) {
+      return Math.max(0, Math.min(1, Math.round(((w/100 * r - (1 - w/100)) / r) * 10000) / 10000));
+    }
+
+    function calculateKelly() {
+      const capital = parseFloat(document.getElementById("kellyCapital").value);
+      const winrate = parseFloat(document.getElementById("kellyWinrate").value);
+      const rr = parseFloat(document.getElementById("kellyRR").value);
+      if (isNaN(capital) || isNaN(winrate) || isNaN(rr) || capital <= 0 || rr <= 0 || winrate < 0 || winrate > 100) {
+        alert("請輸入有效的數值！");
+        return;
+      }
+      const f = kelly(winrate, rr);
+      const full = capital * f;
+      const half = full / 2;
+      const kellyHTML = `
+        💡 一凱利：<b>${(f*100).toFixed(2)}%</b> ➤ 建議下注：<b>${Math.floor(full)} 元</b><br>
+        🧩 半凱利：<b>${(f*50).toFixed(2)}%</b> ➤ 建議下注：<b>${Math.floor(half)} 元</b><br>
+        ${f <= 0 ? "⚠️ <b>警告：</b>不建議操作！" : ""}
+      `;
+      const resultBox = document.getElementById("kellyResult");
+      resultBox.innerHTML = kellyHTML;
+      resultBox.style.display = "block";
+    }
+
+
+    // --- DCA 計算器的JS (來自 script.js) ---
+    // 預設日期為過去一年
+    function pad(v) { return v.toString().padStart(2, "0"); }
+    const today = new Date(), lastYear = new Date(today);
+    lastYear.setFullYear(today.getFullYear() - 1);
+    document.getElementById("start").value = lastYear.toISOString().slice(0,10);
+    document.getElementById("end").value = today.toISOString().slice(0,10);
+    document.getElementById("start").max = today.toISOString().slice(0,10);
+    document.getElementById("end").max = today.toISOString().slice(0,10);
+
+    let csvPriceData = new Map();
+
+    (async function loadAllCsvData() {
+      const errMsg = document.getElementById("errMsg");
+      const parseData = async (symbol, filePath) => {
+        try {
+          const response = await fetch(filePath);
+          if (!response.ok) throw new Error(`無法載入 ${filePath}`);
+          
+          const text = await response.text();
+          const lines = text.split('\n');
+          let count = 0;
+          
+          lines.forEach(line => {
+            if (!line || line.startsWith('Date')) return;
+            const parts = line.split(',');
+            if (parts.length < 2) return;
+            const dateStr = parts[0].trim();
+            const price = parseFloat(parts[1]);
+            const key = `price_${symbol}_${dateStr}`;
+            csvPriceData.set(key, price);
+            count++;
+          });
+          console.log(`成功從 ${filePath} 自動載入 ${count} 筆 ${symbol} 歷史數據！`);
+        } catch (error) {
+          console.error(error);
+          if (!errMsg.textContent) {
+            errMsg.textContent = "部分歷史數據載入失敗，可能影響計算。";
+          }
+        }
+      };
+      await Promise.all([
+        parseData("BTCUSDT", "btc_data.csv"),
+        parseData("ETHUSDT", "eth_data.csv")
+      ]);
+      console.log(`總計已載入 ${csvPriceData.size} 筆歷史數據！`);
+    })();
+
+    function getInvestDates(start, end, freq) {
+      const result = [];
+      let d = new Date(start.getTime());
+      while (d <= end) {
+        result.push(new Date(d));
+        if (freq === "daily") d.setDate(d.getDate() + 1);
+        else if (freq === "weekly") d.setDate(d.getDate() + 7);
+        else if (freq === "biweekly") d.setDate(d.getDate() + 14);
+        else d.setMonth(d.getMonth() + 1);
+      }
+      return result;
+    }
+
+    async function fetchDayK(symbol, date) {
+      const dateString = date.toISOString().slice(0, 10);
+      const key = `price_${symbol}_${dateString}`;
+      if (csvPriceData.has(key)) return csvPriceData.get(key);
+      const cachedPrice = localStorage.getItem(key);
+      if (cachedPrice) return parseFloat(cachedPrice);
+      const start = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+      const end = start + 86400000;
+      const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=1d&startTime=${start}&endTime=${end}`;
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`API 錯誤，狀態碼: ${resp.status}`);
+      const arr = await resp.json();
+      if (!Array.isArray(arr) || arr.length === 0) throw new Error(`查無 ${dateString} 的資料`);
+      const price = parseFloat(arr[0][4]);
+      try {
+        localStorage.setItem(key, price);
+      } catch (e) { console.warn("寫入 localStorage 快取失敗。"); }
+      return price;
+    }
+
+    let dcaChart;
+    function renderChart(labels, values, cost) {
+      if (dcaChart) dcaChart.destroy();
+      dcaChart = new Chart(document.getElementById("chart").getContext("2d"), {
+        type: "line",
+        data: {
+          labels: labels,
+          datasets: [
+            { label: "投資組合市值", data: values, fill: true, borderColor: "rgba(0, 184, 212, 1)", backgroundColor: "rgba(0, 184, 212, 0.1)", tension: 0.3 },
+            { label: "累積投入金額", data: cost, fill: true, borderColor: "rgba(135, 128, 255, 1)", backgroundColor: "rgba(135, 128, 255, 0.1)", tension: 0.3 }
+          ]
+        },
+        options: {
+          plugins: { legend: { display: true, position: 'top' } },
+          scales: { x: { display: true }, y: { beginAtZero: true, title: { text: "USD", display: true } } }
+        }
+      });
+    }
+
+    document.getElementById("calcBtn").onclick = async function() {
+      const symbol = document.querySelector("input[name='coin']:checked").value;
+      const amount = parseFloat(document.getElementById("amount").value);
+      const freq = document.querySelector("input[name='freq']:checked").value;
+      const startStr = document.getElementById("start").value;
+      const endStr = document.getElementById("end").value;
+      const errMsg = document.getElementById("errMsg");
+      errMsg.textContent = "";
+
+      if (!startStr || !endStr) { errMsg.textContent = "請選擇開始與結束日期"; return; }
+      const start = new Date(startStr), end = new Date(endStr);
+      if (isNaN(start) || isNaN(end) || start >= end) { errMsg.textContent = "日期區間不正確"; return; }
+      if (isNaN(amount) || amount <= 0) { errMsg.textContent = "投資金額需大於0"; return; }
+
+      this.disabled = true; this.textContent = "查詢中…";
+
+      try {
+        const investDates = getInvestDates(start, end, freq);
+        if (investDates.length === 0) throw new Error("此區間無投資日");
+        const batchSize = 30;
+        const allPriceResults = [];
+        for (let i = 0; i < investDates.length; i += batchSize) {
+          const currentBatch = investDates.slice(i, i + batchSize);
+          const pricePromises = currentBatch.map(d => fetchDayK(symbol, d));
+          const batchResults = await Promise.allSettled(pricePromises);
+          allPriceResults.push(...batchResults);
+        }
+        
+        let totalInvested = 0, totalCoin = 0;
+        const values = [], costArr = [], labels = [];
+        let failedQueries = 0;
+        for (let i = 0; i < investDates.length; ++i) {
+          const result = allPriceResults[i];
+          const d = investDates[i];
+          let price = 0;
+          if (result.status === "fulfilled") {
+            price = result.value;
+          } else {
+            failedQueries++;
+            if (values.length > 0 && totalCoin > 0) {
+                const lastKnownPrice = values[values.length - 1] / totalCoin;
+                values.push(lastKnownPrice * totalCoin);
+                costArr.push(totalInvested);
+                labels.push(d.toISOString().slice(0, 10));
+            }
+            continue;
+          }
+          const coinUnit = amount / price;
+          totalInvested += amount;
+          totalCoin += coinUnit;
+          const value = price * totalCoin;
+          values.push(value);
+          costArr.push(totalInvested);
+          labels.push(d.toISOString().slice(0, 10));
+        }
+        if (failedQueries > 0) {
+            errMsg.textContent = `共有 ${failedQueries} 個日期的資料查詢失敗，已跳過。`;
+        }
+        if (values.length === 0) { throw new Error("所有日期均查無資料，無法計算。"); }
+        const finalValue = values[values.length - 1];
+        document.getElementById("totalInvested").textContent = `$${totalInvested.toLocaleString('en-US', {maximumFractionDigits: 2})}`;
+        document.getElementById("portfolioValue").textContent = `$${finalValue.toLocaleString('en-US', {maximumFractionDigits: 2})}`;
+        const profit = finalValue - totalInvested;
+        const profitEl = document.getElementById("profit");
+        profitEl.textContent = `$${profit.toLocaleString('en-US', {maximumFractionDigits: 2})}`;
+        profitEl.className = profit >= 0 ? "profit" : "loss";
+        const rate = totalInvested === 0 ? 0 : profit / totalInvested * 100;
+        document.getElementById("performance").textContent = `${rate.toFixed(2)}%`;
+        renderChart(labels, values, costArr);
+      } catch (e) {
+        errMsg.textContent = e.message || "查詢失敗或API繁忙，請稍後再試。";
+      }
+      
+      this.disabled = false; this.textContent = "計算表現";
+    };
+  </script>
+</body>
+</html>
